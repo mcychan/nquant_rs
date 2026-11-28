@@ -1,0 +1,17 @@
+[package]
+name = "nquant_rs"
+version = "0.1.0"
+edition = "2024"
+build = "../build.rs"
+
+[[bin]]
+name = "nquant_rs"
+path = "src/main.rs"
+
+[dependencies]
+nquant_main = { path = "../nquant_main" }
+ril = "0.10"
+png = "0.17.16"
+
+[build-dependencies]
+winres = "0.1"

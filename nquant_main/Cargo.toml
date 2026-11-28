@@ -1,0 +1,15 @@
+[package]
+name = "nquant_main"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "nquant_main"
+path = "src/lib.rs"
+
+[dependencies]
+ril = { version = "0.10.3", features = ["all"] }
+palette = "0.7"
+png = "0.17"
+rayon = "1.10"
+rand = "0.10.3"

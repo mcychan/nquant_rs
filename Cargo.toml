@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "nquant_main",
+    "nquant_console"
+]
+resolver = "2"
+
+[profile.release]
+opt-level = "z"        # Optimize for the smallest code size (use "s" if "z" causes performance issues)
+lto = true             # Enable Link-Time Optimization across the entire crate
+codegen-units = 1      # Reduce code generation units to maximize optimization
+panic = "abort"        # Remove unwinding code to shrink binary footprint
+strip = true           # Strip all symbols and debug info from the binary
