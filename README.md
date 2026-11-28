@@ -120,6 +120,6 @@ If you are using the command line. Assuming you are in the same directory as nqu
 
 To switch algorithms, /a otsu can perform the above black and white conversion.
 
-nQuant will quantize yourImage.jpg and create yourNewImage.png in the same directory.
+nquant_rs will quantize yourImage.jpg and create yourNewImage.png in the same directory.
 
 There are a few configuration arguments you can optionaly use to try and influence how the image gets quantized. These are explained in the console application.
