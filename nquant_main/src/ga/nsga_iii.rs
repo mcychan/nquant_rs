@@ -1,5 +1,7 @@
 use crate::ga::chromosome::Chromosome;
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 use rayon::prelude::*;
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::io::{self, Write};
@@ -50,7 +52,7 @@ impl ReferencePoint {
 			return -1;
 		}
 		let keys: Vec<usize> = self.potential_members.keys().cloned().collect();
-		let idx = rand::random_range(0..keys.len());
+		let idx = with_worker_rng(|rng| rng.random_range(0..keys.len()));
 		keys[idx] as i32
 	}
 
@@ -117,6 +119,32 @@ pub struct NsgaIII<T: Chromosome<T> + Clone> {
 	pub repeat_ratio: f32,
 	criteria_length: usize,
 	obj_division: Vec<usize>,
+}
+
+thread_local! {
+	static WORKER_RNG: RefCell<Option<StdRng>> = const { RefCell::new(None) };
+}
+
+pub(crate) fn seed_worker_threads(base_seed: u64) {
+	let worker_count = rayon::current_num_threads().max(1);
+	(0..worker_count).into_par_iter().for_each(|worker_idx| {
+		let worker_seed = base_seed
+			.wrapping_add(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(worker_idx as u64 + 1));
+		WORKER_RNG.with(|cell| {
+			*cell.borrow_mut() = Some(StdRng::seed_from_u64(worker_seed));
+		});
+	});
+}
+
+pub(crate) fn with_worker_rng<F, R>(f: F) -> R
+where
+	F: FnOnce(&mut StdRng) -> R,
+{
+	WORKER_RNG.with(|cell| {
+		let mut opt = cell.borrow_mut();
+		let rng = opt.get_or_insert_with(|| StdRng::seed_from_u64(0));
+		f(rng)
+	})
 }
 
 impl<T: Chromosome<T> + Clone> NsgaIII<T> {
@@ -326,7 +354,8 @@ impl<T: Chromosome<T> + Clone> NsgaIII<T> {
 			}
 		}
 
-		min_rps[rand::random_range(0..min_rps.len())]
+		let idx = with_worker_rng(|rng| rng.random_range(0..min_rps.len()));
+		min_rps[idx]
 	}
 
 	fn construct_hyperplane(&self, pop: &[T], extreme_points: &[usize]) -> Vec<f32> {
@@ -525,21 +554,31 @@ impl<T: Chromosome<T> + Clone> NsgaIII<T> {
 			.into_par_iter()
 			.step_by(2)
 			.flat_map_iter(|i| {
-				let father = rand::random_range(0..population_size);
-				let mother = rand::random_range(0..population_size);
+				let (father, mother) = with_worker_rng(|rng| {
+					(
+						rng.random_range(0..population_size),
+						rng.random_range(0..population_size),
+					)
+				});
 
-				let child1 = population[father].crossover(
-					&population[mother],
-					num_points,
-					crossover_prob,
-				);
-
-				let child2 = (i + 1 < population_size).then(|| {
-					population[mother].crossover(
-						&population[father],
+				let child1 = with_worker_rng(|rng| {
+					population[father].crossover(
+						&population[mother],
 						num_points,
 						crossover_prob,
+						rng,
 					)
+				});
+
+				let child2 = (i + 1 < population_size).then(|| {
+					with_worker_rng(|rng| {
+						population[mother].crossover(
+							&population[father],
+							num_points,
+							crossover_prob,
+							rng,
+						)
+					})
 				});
 
 				std::iter::once(child1).chain(child2)
@@ -582,6 +621,11 @@ impl<T: Chromosome<T> + Clone> NsgaIII<T> {
 		if self.prototype().is_none() {
 			return;
 		}
+
+		let seed = (self.population_size as u64)
+			.wrapping_mul(31)
+			.wrapping_add(self.criteria_length as u64);
+		seed_worker_threads(seed);
 
 		let mut pop = [self.initialize(), Vec::new()];
 		self.update_best_from_candidates(pop[0].iter());
@@ -627,7 +671,9 @@ impl<T: Chromosome<T> + Clone> NsgaIII<T> {
 			let mutation_size = self.mutation_size;
 			let mutation_prob = self.mutation_probability;
 			offspring.par_iter_mut().for_each(|child| {
-				child.mutation(mutation_size, mutation_prob);
+				with_worker_rng(|rng| {
+					child.mutation(mutation_size, mutation_prob, rng);
+				});
 			});
 
 			pop[cur].extend(offspring);

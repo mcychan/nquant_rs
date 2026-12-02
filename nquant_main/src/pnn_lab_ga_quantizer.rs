@@ -1,6 +1,7 @@
 use crate::bitmap_utilities::BitmapUtilities;
 use crate::ga::chromosome::Chromosome;
 use crate::pnn_lab_quantizer::PnnLabQuantizer;
+use rand::{rngs::StdRng, SeedableRng, RngExt};
 use std::collections::HashMap;
 use std::f32::consts::PI;
 use std::fmt;
@@ -33,6 +34,21 @@ impl fmt::Display for PnnLabGaQuantizer {
 	}
 }
 
+fn randrange(rng: &mut StdRng, min: f32, max: f32) -> f32 {
+	let f: f32 = rng.random_range(0.0_f32..1.0_f32);
+	min + f * (max - min)
+}
+
+fn seed_from_frames(frames: &[ril::Image<ril::Rgba>], bitmap_widths: &[u32]) -> u64 {
+	if let Some(first) = frames.first() {
+		(first.width() as u64).wrapping_mul(first.height() as u64)
+	} else if let Some(&w) = bitmap_widths.first() {
+		w as u64
+	} else {
+		0
+	}
+}
+
 impl PnnLabGaQuantizer {
 	pub fn new(
 		mut pq: PnnLabQuantizer,
@@ -48,6 +64,10 @@ impl PnnLabGaQuantizer {
 				bitmap_widths.push(img.width());
 			}
 		}
+
+		let seed = seed_from_frames(frames, &bitmap_widths);
+		let mut init_rng = StdRng::seed_from_u64(seed);
+		let _ = &mut init_rng;
 
 		let min_ratio = if pq.has_alpha() || n_max_colors < 64 {
 			0.0111
@@ -159,8 +179,8 @@ impl PnnLabGaQuantizer {
 		}
 	}
 
-	fn rotate_left(u: f32, v: f32, min_ratio: f32, max_ratio: f32) -> f32 {
-		let theta = PI * rand::random_range(min_ratio..max_ratio);
+	fn rotate_left(rng: &mut StdRng, u: f32, v: f32, min_ratio: f32, max_ratio: f32) -> f32 {
+		let theta = PI * randrange(rng, min_ratio, max_ratio);
 		let mut result = u * theta.sin() + v * theta.cos();
 		if result <= min_ratio || result >= max_ratio {
 			result = min_ratio + (min_ratio % (max_ratio - min_ratio));
@@ -168,8 +188,8 @@ impl PnnLabGaQuantizer {
 		result
 	}
 
-	fn rotate_right(u: f32, v: f32, min_ratio: f32, max_ratio: f32) -> f32 {
-		let theta = PI * rand::random_range(min_ratio..max_ratio);
+	fn rotate_right(rng: &mut StdRng, u: f32, v: f32, min_ratio: f32, max_ratio: f32) -> f32 {
+		let theta = PI * randrange(rng, min_ratio, max_ratio);
 		let mut result = u * theta.cos() - v * theta.sin();
 		if result <= min_ratio || result >= max_ratio {
 			result = max_ratio - (min_ratio % (max_ratio - min_ratio));
@@ -178,14 +198,24 @@ impl PnnLabGaQuantizer {
 	}
 
 	const MUTATION_STDDEV_RATIO: f32 = 0.15;
-	fn box_muller(value: f32, min_ratio: f32, max_ratio: f32) -> f32 {
-		let u1 = rand::random_range(0.0_f32..1.0_f32).max(1e-9_f32);
-		let u2 = rand::random_range(0.0_f32..1.0_f32);
+	fn box_muller(rng: &mut StdRng, value: f32, min_ratio: f32, max_ratio: f32) -> f32 {
+		let mut u1 = randrange(rng, 0.0_f32, 1.0_f32);
+		let u2 = randrange(rng, 0.0_f32, 1.0_f32);
+
+		if u1 < 1e-9_f32 {
+			u1 = 1e-9_f32;
+		}
 
 		let pure_box_muller = (-2.0_f32 * u1.ln()).sqrt() * (2.0_f32 * PI * u2).cos();
 		let stddev = (max_ratio - min_ratio) * Self::MUTATION_STDDEV_RATIO;
 
-		(value + pure_box_muller * stddev).clamp(min_ratio, max_ratio)
+		let mut result = value + pure_box_muller * stddev;
+		if result < min_ratio {
+			result = min_ratio;
+		} else if result > max_ratio {
+			result = max_ratio;
+		}
+		result
 	}
 
 	pub fn set_ratio(&mut self, ratio_x: f32, ratio_y: f32) {
@@ -283,33 +313,65 @@ impl Chromosome<PnnLabGaQuantizer> for PnnLabGaQuantizer {
 		}
 	}
 
-	fn crossover(&self, mother: &Self, _n_points: usize, probability: f32) -> Self {
+	fn make_child_from_prototype(&self, rng: &mut StdRng) -> Self {
 		let mut child = self.make_new_from_prototype();
-		if rand::random_range(0.0..100.0) <= probability {
-			let ratio_x = Self::rotate_right(self.ratio_x, mother.ratio_y, self.min_ratio, self.max_ratio);
-			let ratio_y = Self::rotate_left(self.ratio_y, mother.ratio_x, self.min_ratio, self.max_ratio);
-			child.set_ratio(ratio_x, ratio_y);
-			child.calculate_fitness();
+		let mut min_ratio_2 = 2.0_f32 * self.min_ratio;
+		if min_ratio_2 > 1.0_f32 {
+			min_ratio_2 = 0.0_f32;
 		}
+		let ratio_x = randrange(rng, self.min_ratio, self.max_ratio);
+		let ratio_y = if ratio_x < min_ratio_2 {
+			randrange(rng, self.min_ratio, self.max_ratio)
+		} else {
+			ratio_x
+		};
+		child.set_ratio(ratio_x, ratio_y);
+		child.calculate_fitness();
 		child
 	}
 
-	fn mutation(&mut self, _mutation_size: usize, probability: f32) {
-		if rand::random_range(0.0..100.0) <= probability {
-			let (ratio_x, ratio_y) = if rand::random_bool(0.5) {
-				(
-					Self::box_muller(self.ratio_x, self.min_ratio, self.max_ratio),
-					self.ratio_y,
-				)
-			} else {
-				(
-					self.ratio_x,
-					Self::box_muller(self.ratio_y, self.min_ratio, self.max_ratio),
-				)
-			};
-			self.set_ratio(ratio_x, ratio_y);
-			self.calculate_fitness();
+	fn crossover(&self, mother: &Self, _n_points: usize, probability: f32, rng: &mut StdRng) -> Self {
+		let child = self.make_child_from_prototype(rng);
+		if (rng.random_range(0..100) as f32) <= probability {
+			return child;
 		}
+
+		let ratio_x = Self::rotate_right(
+			rng,
+			self.ratio_x,
+			mother.ratio_y,
+			self.min_ratio,
+			self.max_ratio,
+		);
+		let ratio_y = Self::rotate_left(
+			rng,
+			self.ratio_y,
+			mother.ratio_x,
+			self.min_ratio,
+			self.max_ratio,
+		);
+
+		let mut crossed = child;
+		crossed.set_ratio(ratio_x, ratio_y);
+		crossed.calculate_fitness();
+		crossed
+	}
+
+	fn mutation(&mut self, _mutation_size: usize, probability: f32, rng: &mut StdRng) {
+		if (rng.random_range(0..100) as f32) > probability {
+			return;
+		}
+
+		let mut ratio_x = self.ratio_x;
+		let mut ratio_y = self.ratio_y;
+		if randrange(rng, 0.0_f32, 1.0_f32) > 0.5_f32 {
+			ratio_x = Self::box_muller(rng, ratio_x, self.min_ratio, self.max_ratio);
+		} else {
+			ratio_y = Self::box_muller(rng, ratio_y, self.min_ratio, self.max_ratio);
+		}
+
+		self.set_ratio(ratio_x, ratio_y);
+		self.calculate_fitness();
 	}
 
 	fn dominates(&self, other: &Self) -> bool {

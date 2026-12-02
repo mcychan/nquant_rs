@@ -19,6 +19,7 @@ If you are using nquant-main as a library in your Rust project, you can quantize
 
 ```rust
 use nquant_main::bitmap_utilities::ProcessedImage;
+use nquant_main::dbl_gng_quantizer::DblGNGQuantizer;
 use nquant_main::dw_pnn_khm_lab_quantizer::DwPnnKhmLabQuantizer;
 use nquant_main::pnn_lab_quantizer::PnnLabQuantizer;
 use nquant_main::pnn_quantizer::PnnQuantizer;
@@ -32,8 +33,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let algorithm = "PNNLAB";
 
     let mut quantizer: Box<dyn Quantizer> = match algorithm {
+        "DBLGNG" => Box::new(DblGNGQuantizer::new()),
         "DWPNNK" => Box::new(DwPnnKhmLabQuantizer::new()),
-        "PNNLAB" => Box::new(PnnLabQuantizer::new()),
+        s if s.starts_with("PNNLAB") => Box::new(PnnLabQuantizer::new()),
         _ => Box::new(PnnQuantizer::new()),
     };
 
@@ -54,7 +56,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-### 2. Otsu's Image Segmentation (Binarization)
+### 2. Single-Image Optimization with PNNLAB+ (PnnLabGaQuantizer + ApNsgaIII), returning a `ProcessedImage::Bytes` PNG buffer:
+
+```rust
+use nquant_main::ga::ap_nsga_iii::ApNsgaIII;
+use nquant_main::pnn_lab_ga_quantizer::PnnLabGaQuantizer;
+use nquant_main::pnn_lab_quantizer::PnnLabQuantizer;
+use ril::prelude::*;
+use std::fs;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let max_colors: u32 = 256;
+    let dither = true;
+    let img = Image::<Rgba>::open("samples/SE5x9.jpg")?;
+
+    let pq = PnnLabQuantizer::new();
+    let pq_ga = PnnLabGaQuantizer::new(
+        pq,
+        std::slice::from_ref(&img),
+        Vec::with_capacity(1),
+        max_colors,
+    );
+
+    let mut alg = ApNsgaIII::new(pq_ga, 2, 2, 80.0, 3.0);
+    alg.run(9999, -f32::EPSILON);
+
+    let mut best = alg.result();
+    let mut bytes_list = best.quantize_image(1, dither);
+    if let Some(bytes) = bytes_list.pop() {
+        fs::write("output-pnnlab-plus.png", &bytes)?;
+        println!("Converted image successfully.");
+    }
+
+    Ok(())
+}
+```
+
+### 3. Otsu's Image Segmentation (Binarization)
 The Otsu method performs global adaptive binarization by maximizing inter-class variance, returning a `ProcessedImage::Bytes` PNG buffer:
 
 ```rust
@@ -78,7 +116,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-### 3. Shared Palette Quantization & APNG Assembly
+### 4. Shared Palette Quantization & APNG Assembly
 To quantize multiple frames against a shared palette via `PnnLabGaQuantizer` and `ApNsgaIII` and write them out as an APNG with `ApngWriter`:
 
 ```rust

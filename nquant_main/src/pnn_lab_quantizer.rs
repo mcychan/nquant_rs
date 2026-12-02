@@ -4,7 +4,6 @@ Copyright (c) 2018-2026 Miller Cy Chan
 * error measure; time used is proportional to number of bins squared - WJ */
 
 use crate::apng_writer;
-use crate::bitmap_utilities;
 use crate::bitmap_utilities::{BitmapUtilities, ProcessedImage};
 use crate::blue_noise::BlueNoise;
 use crate::cielab_convertor::CielabConvertor;
@@ -155,18 +154,6 @@ impl PnnLabQuantizer {
 		self.pixel_map.write().unwrap().clear();
 	}
 
-	fn argb_from_rgba(c: &ril::Rgba) -> u32 {
-		((c.a as u32) << 24) | ((c.r as u32) << 16) | ((c.g as u32) << 8) | (c.b as u32)
-	}
-
-	fn rgba_from_argb(argb: u32) -> ril::Rgba {
-		let a = ((argb >> 24) & 0xFF) as u8;
-		let r = ((argb >> 16) & 0xFF) as u8;
-		let g = ((argb >> 8) & 0xFF) as u8;
-		let b = (argb & 0xFF) as u8;
-		ril::Rgba::new(r, g, b, a)
-	}
-
 	pub(crate) fn grab_pixels(&mut self, source: &ril::Image<ril::Rgba>) -> Option<Vec<u32>> {
 		let (w, h) = source.dimensions();
 		let mut pixels = vec![0u32; (w * h) as usize];
@@ -193,7 +180,7 @@ impl PnnLabQuantizer {
 		if let Some(lab) = self.pixel_map.read().unwrap().get(&argb) {
 			*lab
 		} else {
-			let c = Self::rgba_from_argb(argb);
+			let c = BitmapUtilities::rgba_from_argb(argb);
 			let lab = CielabConvertor::rgb_to_lab(&c);
 			self.pixel_map.write().unwrap().insert(argb, lab);
 			lab
@@ -236,17 +223,17 @@ impl PnnLabQuantizer {
 			}
 
 			if self.has_semi_transparency || !texicab {
-				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.l - lab1.l) as f32;
+				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.l - lab1.l);
 				if nerr >= err {
 					i = fw2 as usize;
 					continue;
 				}
-				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.a - lab1.a) as f32;
+				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.a - lab1.a);
 				if nerr >= err {
 					i = fw2 as usize;
 					continue;
 				}
-				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.b - lab1.b) as f32;
+				nerr += (1.0 - self.ratio) * nerr2 * BitmapUtilities::sqr(lab2.b - lab1.b);
 			} else {
 				nerr += (1.0 - self.ratio) * nerr2 * (lab2.l - lab1.l).abs();
 				if nerr >= err {
@@ -339,12 +326,12 @@ impl PnnLabQuantizer {
 		let saliency_base = 0.1f32;
 
 		for (i, &pixel) in pixels.iter().enumerate() {
-			let mut c = Self::rgba_from_argb(pixel);
+			let mut c = BitmapUtilities::rgba_from_argb(pixel);
 			if c.a <= ALPHA_THRESHOLD {
 				c = self.m_transparent_color;
 			}
 
-			let argb_c = Self::argb_from_rgba(&c);
+			let argb_c = BitmapUtilities::argb_from_rgba(&c);
 			let index = BitmapUtilities::get_argb_index(argb_c, self.has_semi_transparency, self.has_alpha()) as usize;
 
 			let lab1 = self.get_lab(argb_c);
@@ -384,7 +371,7 @@ impl PnnLabQuantizer {
 				b_node.lc *= d;
 				b_node.ac *= d;
 				b_node.bc *= d;
-				bins[maxbins as usize] = Some(b_node);
+				bins[maxbins] = Some(b_node);
 				maxbins += 1;
 			}
 		}
@@ -424,7 +411,7 @@ impl PnnLabQuantizer {
 			for &pixel in pixel_map.keys() {
 				if k < palette.len() {
 					let prev_a = palette[k].a;
-					palette[k] = Self::rgba_from_argb(pixel);
+					palette[k] = BitmapUtilities::rgba_from_argb(pixel);
 					if k > 1 && prev_a == 0 {
 						palette.swap(k, 0);
 					}
@@ -450,7 +437,7 @@ impl PnnLabQuantizer {
 		};
 
 		let mut j = 0usize;
-		while j + 1 < maxbins as usize {
+		while j + 1 < maxbins {
 			let (left, right) = bins.split_at_mut(j + 1);
 			if let (Some(curr), Some(next)) = (left[j].as_mut(), right[0].as_mut()) {
 				curr.fw = (j + 1) as i32;
@@ -494,8 +481,8 @@ impl PnnLabQuantizer {
 
 		let mut heap = vec![0i32; bins.len() + 1];
 		for i in 0..maxbins {
-			self.find_nn(&mut bins[..], i as usize, texicab);
-			let err = bins[i as usize].as_ref().unwrap().err;
+			self.find_nn(&mut bins[..], i, texicab);
+			let err = bins[i].as_ref().unwrap().err;
 			heap[0] += 1;
 			let mut l = heap[0];
 			while l > 1 {
@@ -623,12 +610,12 @@ impl PnnLabQuantizer {
 	}
 
 	fn nearest_color_index(&self, palette: &[ril::Rgba], n_max_colors: u32, argb: u32, _pos: i32) -> u16 {
-		let mut c = Self::rgba_from_argb(argb);
+		let mut c = BitmapUtilities::rgba_from_argb(argb);
 		if c.a <= ALPHA_THRESHOLD {
 			c = self.m_transparent_color;
 		}
 
-		let argb_c = Self::argb_from_rgba(&c);
+		let argb_c = BitmapUtilities::argb_from_rgba(&c);
 		let offset = if !self.is_nano {
 			argb_c as usize
 		} else {
@@ -657,7 +644,7 @@ impl PnnLabQuantizer {
 				continue;
 			}
 
-			let lab2 = self.get_lab(Self::argb_from_rgba(&c2));
+			let lab2 = self.get_lab(BitmapUtilities::argb_from_rgba(&c2));
 
 			if n_max_colors <= 4 {
 				curdist += BitmapUtilities::sqr(c2.r as f32 - c.r as f32);
@@ -746,7 +733,7 @@ impl PnnLabQuantizer {
 	}
 
 	fn hybrid_color_index(&self, palette: &[ril::Rgba], n_max_colors: u32, argb: u32, _pos: i32) -> u16 {
-		let c = Self::rgba_from_argb(argb);
+		let c = BitmapUtilities::rgba_from_argb(argb);
 		let offset = if !self.is_nano {
 			argb as usize
 		} else {
@@ -762,7 +749,7 @@ impl PnnLabQuantizer {
 
 		for i in k..n_max_colors {
 			let c2 = palette[i as usize];
-			let lab2 = self.get_lab(Self::argb_from_rgba(&c2));
+			let lab2 = self.get_lab(BitmapUtilities::argb_from_rgba(&c2));
 
 			let mut curdist = if self.has_semi_transparency {
 				BitmapUtilities::sqr(c2.a as f32 - c.a as f32) * TRANS_RATE
@@ -835,7 +822,7 @@ impl PnnLabQuantizer {
 	}
 
 	fn closest_color_index(&self, palette: &[ril::Rgba], n_max_colors: u32, argb: u32, pos: i32) -> u16 {
-		let c = Self::rgba_from_argb(argb);
+		let c = BitmapUtilities::rgba_from_argb(argb);
 		if c.a <= ALPHA_THRESHOLD {
 			return self.nearest_color_index(palette, n_max_colors, argb, pos);
 		}
@@ -956,8 +943,8 @@ impl PnnLabQuantizer {
 		} else {
 			let dest = ril::Image::new(width, height, ril::Rgba::transparent());
 			match BitmapUtilities::process_image_pixels(dest, palette, &q_pixels, self.has_alpha()) {
-				bitmap_utilities::ProcessedImage::Bytes(b) => b,
-				bitmap_utilities::ProcessedImage::Image(img) => {
+				ProcessedImage::Bytes(b) => b,
+				ProcessedImage::Image(img) => {
 					let mut raw_rgba = Vec::with_capacity((width * height * 4) as usize);
 					for row in img.pixels() {
 						for px in row {
@@ -1068,7 +1055,7 @@ impl PnnLabQuantizer {
 			let mut sals = vec![0.0; pixels.len()];
 			let saliency_base = 0.1f32;
 			for i in 0..pixels.len() {
-				let c = Self::rgba_from_argb(pixels[i]);
+				let c = BitmapUtilities::rgba_from_argb(pixels[i]);
 				let lab = self.get_lab(pixels[i]);
 				sals[i] = saliency_base + (1.0 - saliency_base) * (lab.l / 100.0) * (c.a as f32 / 255.0);
 			}
@@ -1143,7 +1130,7 @@ impl Quantizer for PnnLabQuantizer {
 		n_max_colors: &mut u32,
 		frame_index: u32,
 		dither: bool,
-	) -> bitmap_utilities::ProcessedImage {
+	) -> ProcessedImage {
 		let (width, height) = source.dimensions();
 		let dest = ril::Image::new(width, height, ril::Rgba::transparent());
 

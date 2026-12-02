@@ -29,7 +29,6 @@ impl BitmapUtilities {
 		let b = (argb & 0xFF) as u8;
 		((a & 0x80) as u32) << 8 | ((r & 0xF8) as u32) << 7 | ((g & 0xF8) as u32) << 2 | ((b >> 3) as u32)
 	}
-
 	pub fn get_argb_index(argb: u32, has_semi_transparency: bool, has_transparency: bool) -> u32 {
 		let a = ((argb >> 24) & 0xFF) as u8;
 		let r = ((argb >> 16) & 0xFF) as u8;
@@ -45,6 +44,17 @@ impl BitmapUtilities {
 		((r & 0xF8) as u32) << 8 | ((g & 0xFC) as u32) << 3 | ((b >> 3) as u32)
 	}
 
+	pub fn argb_from_rgba(c: &ril::Rgba) -> u32 {
+		((c.a as u32) << 24) | ((c.r as u32) << 16) | ((c.g as u32) << 8) | (c.b as u32)
+	}
+
+	pub fn rgba_from_argb(argb: u32) -> ril::Rgba {
+		let a = ((argb >> 24) & 0xFF) as u8;
+		let r = ((argb >> 16) & 0xFF) as u8;
+		let g = ((argb >> 8) & 0xFF) as u8;
+		let b = (argb & 0xFF) as u8;
+		ril::Rgba::new(r, g, b, a)
+	}
 	fn calc_dither_pixel(c: &ril::Rgba, clamp: &[u16], rowerr: &[u32], cursor: usize, no_bias: bool) -> [u32; 4] {
 		let mut dither_pixel = [0u32; 4];
 		let r = c.r as usize;

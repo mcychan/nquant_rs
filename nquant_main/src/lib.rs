@@ -2,6 +2,8 @@ pub mod apng_writer;
 pub mod bitmap_utilities;
 pub mod blue_noise;
 pub mod cielab_convertor;
+
+pub mod dbl_gng_quantizer;
 pub mod gilbert_curve;
 pub mod pnn_quantizer;
 pub mod pnn_lab_quantizer;

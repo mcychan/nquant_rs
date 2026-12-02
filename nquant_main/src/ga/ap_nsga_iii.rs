@@ -1,5 +1,5 @@
 use crate::ga::chromosome::Chromosome;
-use crate::ga::nsga_iii::NsgaIII;
+use crate::ga::nsga_iii::{seed_worker_threads, with_worker_rng, NsgaIII};
 use rayon::prelude::*;
 use std::io::{self, Write};
 
@@ -52,7 +52,7 @@ impl<T: Chromosome<T> + Clone> ApNsgaIII<T> {
 			numerator += chrom_objs[f] - best_objs[f];
 			denominator += worst_objs[f] - best_objs[f];
 		}
-		
+
 		let mut denom = denominator + 1.0_f32;
 		if !denom.is_finite() || denom == 0.0_f32 {
 			denom = 0.000001_f32;
@@ -92,7 +92,9 @@ impl<T: Chromosome<T> + Clone> ApNsgaIII<T> {
 			let chromosome = population[i].clone();
 			let mut tumor = chromosome.make_new_from_prototype();
 
-			tumor.mutation(self.base.mutation_size(), self.base.mutation_probability());
+			with_worker_rng(|rng| {
+				tumor.mutation(self.base.mutation_size(), self.base.mutation_probability(), rng);
+			});
 
 			self.worst = Some(population[population.len() - 1].clone());
 			let best = self.result();
@@ -135,6 +137,12 @@ impl<T: Chromosome<T> + Clone> ApNsgaIII<T> {
 		if self.base.prototype().is_none() {
 			return;
 		}
+
+		let criteria_len = self.base.result().objectives().len();
+		let seed = (self.base.population_size() as u64)
+			.wrapping_mul(31)
+			.wrapping_add(criteria_len as u64);
+		seed_worker_threads(seed);
 
 		let mut pop = [self.base.initialize(), Vec::new()];
 		self.base.update_best_from_candidates(pop[0].iter());
@@ -191,7 +199,9 @@ impl<T: Chromosome<T> + Clone> ApNsgaIII<T> {
 			let mutation_prob = self.base.mutation_probability();
 
 			offspring.par_iter_mut().for_each(|child| {
-				child.mutation(mutation_size, mutation_prob);
+				with_worker_rng(|rng| {
+					child.mutation(mutation_size, mutation_prob, rng);
+				});
 			});
 
 			pop[cur].extend(offspring);
