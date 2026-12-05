@@ -63,6 +63,7 @@ pub struct GilbertCurve<'a> {
 	weight: f32,
 	frame_index: u32,
 	dither: bool,
+	m_enforced_dither: bool,
 	m_has_alpha: bool,
 	sorted_by_y_diff: bool,
 	base_spread: f32,
@@ -92,13 +93,50 @@ impl<'a> GilbertCurve<'a> {
 		weight: f32,
 		frame_index: u32,
 		dither: bool,
+		enforced_dither: bool,
 	) -> Box<[u16]> {
 		let mut q_pixels = vec![0u16; pixels.len()];
 		let mut curve = GilbertCurve::new(
-			width, height, pixels, palette, &mut q_pixels, ditherable, saliencies, weight, frame_index, dither
+			width,
+			height,
+			pixels,
+			palette,
+			&mut q_pixels,
+			ditherable,
+			saliencies,
+			weight,
+			frame_index,
+			dither,
+			enforced_dither,
 		);
 		curve.run();
 		Box::from(q_pixels)
+	}
+
+	pub fn dithering(
+		width: u32,
+		height: u32,
+		pixels: &[u32],
+		palette: &[ril::Rgba],
+		ditherable: &dyn Ditherable,
+		saliencies: Option<&[f32]>,
+		weight: f32,
+		frame_index: u32,
+		dither: bool,
+		enforced_dither: bool,
+	) -> Box<[u16]> {
+		Self::dither(
+			width,
+			height,
+			pixels,
+			palette,
+			ditherable,
+			saliencies,
+			weight,
+			frame_index,
+			dither,
+			enforced_dither,
+		)
 	}
 
 	fn new(
@@ -112,6 +150,7 @@ impl<'a> GilbertCurve<'a> {
 		weight: f32,
 		frame_index: u32,
 		dither: bool,
+		enforced_dither: bool,
 	) -> Self {
 		let n_max_color = palette.len();
 		let m_has_alpha = weight < 0.0;
@@ -197,6 +236,7 @@ impl<'a> GilbertCurve<'a> {
 			weight: abs_weight,
 			frame_index,
 			dither,
+			m_enforced_dither: enforced_dither,
 			m_has_alpha,
 			sorted_by_y_diff,
 			base_spread,
@@ -245,9 +285,9 @@ impl<'a> GilbertCurve<'a> {
 			if self.n_max_color > 64 {
 				let kappa = if saliency < 0.6 { beta * 0.15 / saliency } else { beta * 0.4 / saliency };
 				c2 = BlueNoise::diffuse(pixel, self.palette[q_pixel_index], kappa, strength, x, y);
-			} else if self.n_max_color > 16 && self.weight < 0.005 {
+			} else if self.m_enforced_dither && self.n_max_color > 16 && self.weight < 0.005 {
 				c2 = BlueNoise::diffuse(pixel, self.palette[q_pixel_index], beta * Self::normal_distribution(saliency, 0.5) + beta, strength, x, y);
-			} else {
+			} else if self.m_enforced_dither {
 				c2 = BlueNoise::diffuse(pixel, self.palette[q_pixel_index], beta * 0.5 / saliency, strength, x, y);
 			}
 		}

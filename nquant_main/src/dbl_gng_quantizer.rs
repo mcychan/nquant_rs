@@ -1033,6 +1033,7 @@ impl DblGNGQuantizer {
 			self.m_divn as f32,
 			frame_index,
 			dither,
+			self.enforced_dither,
 		);
 
 		if !dither && palettes.len() > 32 {

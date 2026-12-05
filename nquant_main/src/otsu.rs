@@ -324,7 +324,7 @@ impl Otsu {
 			vec![ril::Rgba::new(0, 0, 0, 255), ril::Rgba::new(255, 255, 255, 255)]
 		};
 
-		let q_pixels = GilbertCurve::dither(bitmap_width, bitmap_height, &pixels_filtered, &palettes, self, None, 1.0, 0, dither);
+		let q_pixels = GilbertCurve::dither(bitmap_width, bitmap_height, &pixels_filtered, &palettes, self, None, 1.0, 0, dither, true);
 
 		if self.m_transparent_pixel_index >= 0 {
 			if let Some(&k) = q_pixels.get(self.m_transparent_pixel_index as usize) {

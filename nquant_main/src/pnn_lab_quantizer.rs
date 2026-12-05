@@ -1092,6 +1092,7 @@ impl PnnLabQuantizer {
 			working_weight,
 			frame_index,
 			dither,
+			true,
 		);
 
 		if !dither && palettes.len() > 32 {

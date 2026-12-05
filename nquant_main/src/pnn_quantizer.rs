@@ -531,7 +531,7 @@ impl PnnQuantizer {
 		if self.has_semi_transparency {
 			working_weight *= -1.0;
 		}
-		let mut q_pixels = GilbertCurve::dither(width, height, pixels, palettes, self, None, working_weight, frame_index, dither);
+		let mut q_pixels = GilbertCurve::dither(width, height, pixels, palettes, self, None, working_weight, frame_index, dither, true);
 
 		if !dither && palettes.len() > 32 {
 			BlueNoise::dither(width, height, pixels, palettes, self, &mut q_pixels, (working_weight).abs());
