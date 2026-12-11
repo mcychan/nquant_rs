@@ -9,7 +9,7 @@ name = "nquant_rs"
 path = "src/main.rs"
 
 [dependencies]
-nquant_main = { path = "../nquant_main" }
+nquant_main = { path = "../nquant_main", version = "1.3.8" }
 ril = { version = "0.10.3", features = ["all"] }
 png = "0.18.1"
 
