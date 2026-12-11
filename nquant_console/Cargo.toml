@@ -6,7 +6,7 @@ build = "build.rs"
 description = "Color quantization library and console utility in Rust"
 license = "Apache-2.0"
 documentation = "https://docs.rs/nquant_rs"
-homepage = "https://github.com/mcychan/nquant_rs"
+readme = "../README.md"
 repository = "https://github.com/mcychan/nquant_rs"
 
 [[bin]]
