@@ -2,6 +2,11 @@
 name = "nquant_main"
 version = "1.3.8"
 edition = "2024"
+description = "Color quantization library in Rust"
+license = "Apache-2.0"
+documentation = "https://docs.rs/nquant_rs"
+homepage = "https://github.com/mcychan/nquant_rs"
+repository = "https://github.com/mcychan/nquant_rs"
 
 [lib]
 name = "nquant_main"
